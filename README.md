@@ -12,8 +12,9 @@ Instead of searching through lengthy manuals, users can ask questions in natural
 
 - **OpenAI GPT Models** for answer generation
 - **LangChain** for the RAG pipeline
+- **Guardrails** to validate inputs and ground outputs
 - **OpenAI Embeddings** for semantic search
-- **ChromaDB** for vector storage
+- **FAISS** for vector storage
 - **Streamlit** for the user interface
 
 ---
@@ -27,7 +28,7 @@ The Panasonic user manual is:
 - Extracted from PDF
 - Split into smaller text chunks
 - Converted into embeddings
-- Stored in ChromaDB
+- Stored in FAISS
 
 ---
 
