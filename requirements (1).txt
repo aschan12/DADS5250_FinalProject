@@ -1,0 +1,15 @@
+streamlit
+dads5250
+openai
+langchain
+langchain-core
+langchain-community
+langchain-openai
+langchain-text-splitters
+faiss-cpu
+pypdf
+beautifulsoup4
+requests
+tiktoken
+pandas
+matplotlib
