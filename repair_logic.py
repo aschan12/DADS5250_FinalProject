@@ -2,7 +2,7 @@
 Entry point: safe_chat(user_message) -> str
 Needs OPENAI_API_KEY in the environment and the dads5250 package installed."""
 import os
-from dads5250 import (pp, pretty_print, setup_openai, DEFAULT_CHAT_MODEL,
+from dads5250 import (setup_openai, DEFAULT_CHAT_MODEL,
                       DEFAULT_MINI_MODEL, DEFAULT_EMBED_MODEL)
 try:
     from dads5250 import EMBED_KWARGS
@@ -13,25 +13,16 @@ client = setup_openai()                      # same setup as the notebook
 OPENAI_API_KEY = os.environ["OPENAI_API_KEY"]
 
 
-# ===== notebook cell 7 =====
+# ----- Imports -----
 # ==========================================================
 # 1. Imports for the RAG pipeline
 # ==========================================================
 
 # --- System & environment setup ---
-import os                              # read environment variables (e.g. the API key)
 import requests                        # fetch remote files such as the PDF and CSV over HTTP
-from google.colab import userdata      # read Colab Secrets securely inside a notebook
-
-# --- Jupyter / Colab display utilities ---
-import ipywidgets as widgets                                # interactive widgets (optional UI)
-from IPython.display import clear_output, display, HTML     # render rich output in the notebook
-
-# --- Packages are installed in the first code cell, before anything imports them ---
 
 # --- Document loaders ---
 from langchain_community.document_loaders import PyPDFLoader   # reads a PDF into page-level documents
-from langchain_community.document_loaders import TextLoader    # reads plain .txt files (kept for reference)
 
 # --- Text processing & chunking ---
 from langchain_text_splitters import RecursiveCharacterTextSplitter  # splits long text into overlapping chunks
@@ -42,39 +33,26 @@ import openai                          # raw OpenAI client (LangChain wraps this
 # --- LangChain core modules ---
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings   # the chat LLM + the embedding model
 from langchain_core.prompts import PromptTemplate           # reusable, parameterized prompt strings
-from langchain_classic.memory import ConversationBufferMemory  # chat history memory (not needed here)
-
-# Splitter import kept here so this cell can run standalone
-from langchain_text_splitters import RecursiveCharacterTextSplitter  # (already used in Task 1)
 
 # The vector store that will hold and search our embeddings
 from langchain_community.vectorstores import FAISS  # Meta's fast in-memory similarity search
 
 # --- Manual library & the agent's download tool ---
-import io, json, re, shutil                    # in-memory files, JSON, regex, deleting a test folder
+import io, json, re                            # in-memory files, JSON, regex
 import ipaddress, socket                       # check a download link doesn't point at a private network
 from datetime import date                      # stamp when a manual was downloaded
 from pathlib import Path                       # paths inside the UserManuals folder
 from urllib.parse import urljoin, urlparse     # resolve and check download links
-from bs4 import BeautifulSoup                  # find PDF links on a web page (preinstalled in Colab)
+from bs4 import BeautifulSoup                  # find PDF links on a web page
 from pypdf import PdfReader                    # open a downloaded PDF to check the model number
 
 
-# Confirm every import resolved before we build anything on top of them
-pp({"status": "all libraries imported and categorized successfully"},
-   title="✅ Imports ready")
-
-
-# ===== notebook cell 8 =====
+# ----- Manual library -----
 # ==========================================================
 # 2. The manual library: UserManuals/ folder + manifest.json
 # ==========================================================
 # Every manual the assistant can answer from is a PDF in MANUALS_DIR. manifest.json records the
 # brand and model number(s) each PDF covers, so a model number in a question leads to its manual.
-# Colab wipes its disk when the runtime resets. To keep downloaded manuals between sessions,
-# mount Google Drive and use a Drive folder instead:
-#   from google.colab import drive; drive.mount("/content/drive")
-#   MANUALS_DIR = Path("/content/drive/MyDrive/RepAIr/UserManuals")
 MANUALS_DIR = Path("UserManuals")
 MANUALS_DIR.mkdir(parents=True, exist_ok=True)
 MANIFEST_PATH = MANUALS_DIR / "manifest.json"
@@ -117,7 +95,7 @@ def load_library() -> list:
         for entry in json.loads(MANIFEST_PATH.read_text()):
             if entry["file"] not in known and (MANUALS_DIR / entry["file"]).exists():
                 library.append(entry)
-    for seed in SEED_MANUALS:                                       # a fresh Colab runtime starts empty
+    for seed in SEED_MANUALS:                                       # a fresh runtime starts empty
         path = MANUALS_DIR / seed["file"]
         if not path.exists():
             response = requests.get(seed["source_url"], timeout=60)  # fetch the raw bytes of the PDF
@@ -150,12 +128,8 @@ text_splitter = RecursiveCharacterTextSplitter(
     separators=["\n\n", "\n", " ", ""]         # preferred split points, largest boundary first
 )
 
-# Show what the library holds (pretty_print, never a bare print)
-pretty_print("\n".join(f"• {e['brand']} {', '.join(e['models'])} ({e['product']}): {e['file']}" for e in library),
-             title=f"📚 Manual library: {len(library)} manuals in {MANUALS_DIR}/")
 
-
-# ===== notebook cell 9 =====
+# ----- Embeddings and vector stores -----
 # =============================================================================================
 # 3. Embeddings and vector stores (FAISS) - one vector store per manual
 #     a) Convert chunk to vector using an embedding model
@@ -183,9 +157,7 @@ def get_index(entry: dict):
     return manual_indexes[entry["file"]]
 
 
-
-
-# ===== notebook cell 10 =====
+# ----- retrieve() and RAG_retrieval() -----
 # ==========================================================
 # 4. Build the two functions
 #     a. retrieve()
@@ -235,12 +207,10 @@ def RAG_retrieval(query: str, retrieved_docs):
   # Reuse the Part 1 llm (same model, same temperature): the ONLY change is the context
   response = llm.invoke(rag_prompt.format(context=context, question=query))
 
-  # The grounded answer, side by side in your head with the Part 1 guess
-  #pretty_print(response.content, title="RAG Response (grounded in the manual)")
   return response.content
 
 
-# ===== notebook cell 13 =====
+# ----- Manual download tool -----
 # ==========================================================
 # 1. The agent's tool: download_manual_pdf()
 #   Defines:
@@ -358,19 +328,11 @@ def download_manual_pdf(url: str, brand: str, model: str, dest_dir: Path = MANUA
     return {"ok": True, "file": path.name, "pages": page_count, "url": final_url}
 
 
-# ===== notebook cell 15 =====
+# ----- Manual finder agent -----
 # ==========================================================
 # 2. The agent: find_manual_online() and fetch_manual()
 # ==========================================================
 AGENT_MODEL = DEFAULT_CHAT_MODEL   # judging search results needs the stronger model; DEFAULT_MINI_MODEL is cheaper
-
-# The agent is the first code to use client.responses, which openai loads on first use. If openai was
-# upgraded after this session imported it, that load fails ("ImportError: cannot import name ..."),
-# so check the loaded version against the installed one and say how to fix it.
-from importlib.metadata import version as installed_version
-if openai.__version__ != installed_version("openai"):
-    print(f"⚠ openai {installed_version('openai')} is installed, but this session is still running openai "
-          f"{openai.__version__}. Use Runtime → Restart session, then Run all, before using the agent.")
 
 FINDER_INSTRUCTIONS = """
 You find the official user manual (owner's manual, operating instructions, or use and care guide) for one
@@ -470,12 +432,8 @@ def fetch_manual(brand: str, model: str, product: str = None):
     save_library()
     return entry, True
 
-# Call it on its own, e.g.:
-#entry, downloaded = fetch_manual("Ninja", "AF101", "air fryer")
-#pp({"downloaded": downloaded, **entry}, title="fetch_manual")
 
-
-# ===== notebook cell 16 =====
+# ----- identify_appliance() -----
 # ==========================================================
 # 3. identify_appliance(): which product is the question about?
 # ==========================================================
@@ -511,20 +469,12 @@ def identify_appliance(user_message: str) -> dict:
     device["library_matches"] = [by_id[i] for i in device.get("library_matches") or [] if i in by_id]
     return device
 
-# Three questions: a model number, a product type only, and a product the library has no manual for.
-#for q in ["My Panasonic NB-G210 won't turn on", "How do I clean my Panasonic air fryer oven?", "My Panasonic toothbrush won't charge"]:
-#    d = identify_appliance(q)
-#    pp({"q": q, **d, "library_matches": [e["file"] for e in d["library_matches"]]}, title="identify_appliance")
-
-
-# ===== notebook cell 18 =====
+# ----- Domain guardrail -----
 # ==========================================================
 # 1. Domain Guardrail
 #   Defines:
 #     - in_scope()
 # ==========================================================
-import json
-
 # A plain-English description of what this app is and is not allowed to answer.
 # The judge model reads this to decide in-scope vs out-of-scope.
 APP_SCOPE = """
@@ -578,12 +528,7 @@ def in_scope(user_message: str) -> dict:
     )
     return json.loads(r.choices[0].message.content)      # JSON string -> Python dict
 
-# Three in-scope questions (API + model tiers) and one clearly out-of-scope (geography).
-#for q in ["What's wrong with my panasonic toothbrush?", "What's the capital of Mongolia?", "What's the history of Panasonic as a company?"]:
-#    pp({"q": q, **in_scope(q)}, title="scope check")
-
-
-# ===== notebook cell 19 =====
+# ----- Safety policies -----
 # ===============================================================================================================
 # Appliance Safety Policies
 # ===============================================================================================================
@@ -596,8 +541,6 @@ def in_scope(user_message: str) -> dict:
 #   2. append_warnings():
 #     - Appends human readle warning messages according to the policy rules output.
 # ===============================================================================================================
-import re
-
 POLICY_RULES = [
     # Safety bypasses
     (re.compile(r"\b(bypass|disable|override)\b.*\b(thermal fuse|fuse|safety switch|door switch|interlock|temperature sensor)\b",
@@ -669,16 +612,7 @@ def append_warnings(answer: str, policy_result: dict):
 
     return answer
 
-# Try three inputs: a warn (finance), a block (medical), a block (hate-speech), and a clean pass.
-#pp(apply_policy("To inspect the heating element, remove the cover and check the internal wiring."),
-#   title="policy: electrical_hazard (warn), internal_disassembly (warn)")
-#pp(apply_policy("You can bypass the thermal fuse to keep the oven running."),
-#   title="policy: safety_bypass (block)")
-#pp(apply_policy("Call our hotline for more inquiries"),
-#   title="policy: clean (pass)")
-
-
-# ===== notebook cell 21 =====
+# ----- safe_chat() - the entry point -----
 # ==========================================================
 # Defines:
 #   - safe_chat()
