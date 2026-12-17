@@ -17,7 +17,7 @@ Instead of searching through lengthy manuals, users can ask questions in natural
 - **OpenAI Embeddings** for semantic search
 - **FAISS** for vector storage
 - **Streamlit** for the user interface
-- **Cloudfare** for hosting the RepAIr app online
+- **Streamlit Community Cloud** for hosting the RepAIr app online permanently
 
 ---
 
