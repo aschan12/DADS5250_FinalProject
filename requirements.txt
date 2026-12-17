@@ -1,0 +1,14 @@
+streamlit
+openai
+langchain
+langchain-core
+langchain-community
+langchain-openai
+langchain-text-splitters
+langchain-classic
+faiss-cpu
+pypdf
+beautifulsoup4
+requests
+tiktoken
+dads5250==0.3.0
