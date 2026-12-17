@@ -17,6 +17,7 @@ Instead of searching through lengthy manuals, users can ask questions in natural
 - **OpenAI Embeddings** for semantic search
 - **FAISS** for vector storage
 - **Streamlit** for the user interface
+- **Cloudfare** for hosting the RepAIr app online
 
 ---
 
@@ -94,7 +95,19 @@ Examples include:
 
 Safety warnings are automatically added when needed.
 
----
+### 7. Streamlit App Setup
+
+- To launch the Streamlit app, run the notebook and launch the RepAIr URL outputted in the last cell.
+
+Overview:
+- The model's logic is added to a repair_logic.py file. and uploaded to the main branch of the git hub repository.
+- The file repair_logic.py is imported into the notebook to use the safe_chat function in the UI code.
+- The UI code is written as a string into the variable streamlit_code: page content, header and main content and dynamically written into the repair_app.py file.
+- Since the UI code is written as it's own file dynamicaly, the OpenAI client is called within the string separate from the rest of the notebook.
+- The UI code's answer_question function takes in a user question and then returns an answer by calling the safe_chat() function, taking in the user question input.
+- In the last cell, Streamlit is launched in the notebook in the background to serve the repair_app file.
+- A cloudfare tunnel is started for it that can be forwarded to streamlit server.
+- A public URL linking to the RepAIr app is generated.
 
 ## Example
 
